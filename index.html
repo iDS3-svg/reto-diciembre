@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Reto Diciembre 2026</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+  body { background: #09090b; color: #f4f4f5; padding: 12px; min-height: 100vh; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  h1 { font-size: 1rem; font-weight: 700; letter-spacing: .3px; }
+  .stats { font-size: .78rem; color: #a1a1aa; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 6px; }
+  .day {
+    background: #18181b; border: 1px solid #27272a; border-radius: 10px;
+    padding: 8px 4px; text-align: center; cursor: pointer; transition: .15s;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 58px;
+  }
+  .day:active { transform: scale(.96); }
+  .day .num { font-size: 1rem; font-weight: 700; }
+  .day .sub { font-size: .62rem; color: #a1a1aa; margin-top: 2px; }
+  .day.locked { opacity: .38; cursor: not-allowed; background: #111113; }
+  .day.today { border-color: #22c55e; box-shadow: 0 0 0 1px #22c55e55; }
+  .day.done { background: #052e16; border-color: #16a34a; }
+  .day.done .sub { color: #86efac; }
+  .modal {
+    position: fixed; inset: 0; background: #000000cc; display: none;
+    align-items: center; justify-content: center; padding: 16px; z-index: 10;
+  }
+  .modal.open { display: flex; }
+  .card {
+    background: #18181b; border: 1px solid #27272a; border-radius: 14px;
+    max-width: 420px; width: 100%; padding: 16px;
+  }
+  .card h2 { font-size: 1.05rem; margin-bottom: 4px; color: #22c55e; }
+  .card .focus { font-size: .8rem; color: #a1a1aa; margin-bottom: 12px; }
+  .card ul { list-style: none; margin-bottom: 14px; }
+  .card li { padding: 6px 0; border-bottom: 1px solid #27272a; font-size: .88rem; }
+  .card li:last-child { border: 0; }
+  .actions { display: flex; gap: 8px; }
+  button {
+    flex: 1; padding: 9px; border-radius: 8px; border: 0; font-weight: 600; cursor: pointer; font-size: .85rem;
+  }
+  .btn-done { background: #22c55e; color: #052e16; }
+  .btn-close { background: #27272a; color: #f4f4f5; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Reto Diciembre (2 – 31)</h1>
+    <div class="stats" id="stats"></div>
+  </header>
+  <div class="grid" id="grid"></div>
+
+  <div class="modal" id="modal">
+    <div class="card">
+      <h2 id="mTitle"></h2>
+      <div class="focus" id="mFocus"></div>
+      <ul id="mList"></ul>
+      <div class="actions">
+        <button class="btn-done" id="mToggle"></button>
+        <button class="btn-close" id="mClose">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const PLAN = [
+  { d: 2,  f: "Sem 1 · Empuje y Core",      e: ["3x10 Flexiones", "3x12 Fondos en silla", "3x30s Plancha frontal", "3x15 Crunch abdominal"] },
+  { d: 3,  f: "Sem 1 · Tren Inferior",      e: ["3x15 Sentadillas", "3x10 Zancadas por pierna", "3x15 Puente de glúteo", "3x20 Elevación de talones"] },
+  { d: 4,  f: "Sem 1 · Cardio y Agilidad",  e: ["3x30s Jumping jacks", "3x25s Escaladores", "3x20s Rodillas arriba", "3x30s Plancha lateral (c/lado)"] },
+  { d: 5,  f: "Sem 1 · Recuperación",       e: ["10 min movilidad de cadera y tobillos", "Estiramiento de isquios y pecho", "3x10 Gato-camello"] },
+  { d: 6,  f: "Sem 1 · Full Body Base",     e: ["3x10 Flexiones", "3x15 Sentadillas", "3x10 Superman espalda", "3x35s Plancha"] },
+  { d: 7,  f: "Sem 1 · Core y Estabilidad", e: ["3x12 Dead bug", "3x12 Elevación de piernas", "3x15 Giros rusos", "3x30s Plancha"] },
+  { d: 8,  f: "Sem 1 · Descanso Activo",    e: ["Caminata suave 20 min", "Estiramiento general 10 min"] },
+
+  { d: 9,  f: "Sem 2 · Empuje (+Volumen)",  e: ["4x12 Flexiones", "3x15 Fondos en silla", "3x10 Flexiones pica (hombro)", "3x40s Plancha"] },
+  { d: 10, f: "Sem 2 · Pierna Fuerza",      e: ["4x18 Sentadillas", "3x12 Zancadas por pierna", "3x15 Sentadilla búlgara (c/u)", "3x25 Gemelos"] },
+  { d: 11, f: "Sem 2 · HIIT Básico",        e: ["4 rondas: 30s trabajo / 20s descanso", "Burpees sin salto", "Escaladores rápidos", "Sentadilla con pulso"] },
+  { d: 12, f: "Sem 2 · Movilidad",          e: ["12 min movilidad tren inferior", "3x45s Estiramiento flexor de cadera", "Respiración diafragmática 3 min"] },
+  { d: 13, f: "Sem 2 · Full Body",          e: ["4x12 Flexiones", "4x16 Sentadillas", "3x15 Superman", "3x45s Plancha"] },
+  { d: 14, f: "Sem 2 · Core Fuerte",        e: ["4x14 Elevación de piernas", "4x20 Giros rusos", "3x40s Plancha lateral (c/lado)", "3x20 Toques de talón"] },
+  { d: 15, f: "Sem 2 · Descanso Activo",    e: ["Caminata 25 min o trote muy suave", "Estiramiento de espalda baja"] },
+
+  { d: 16, f: "Sem 3 · Explosividad Pierna",e: ["4x10 Sentadilla con salto", "4x12 Zancadas alternas", "3x40s Sentadilla isométrica en pared", "4x25 Gemelos"] },
+  { d: 17, f: "Sem 3 · Empuje Intenso",     e: ["4x15 Flexiones", "4x12 Flexiones diamante o cerradas", "4x15 Fondos", "3x50s Plancha"] },
+  { d: 18, f: "Sem 3 · HIIT Explosivo",     e: ["4 rondas: 35s trabajo / 20s descanso", "Burpees completos", "Escaladores cruzados", "Skaters laterales"] },
+  { d: 19, f: "Sem 3 · Recuperación",       e: ["15 min movilidad completa", "Liberación de gemelos y glúteos", "Estiramiento de hombros"] },
+  { d: 20, f: "Sem 3 · Full Body Circuito", e: ["4 rondas sin parar entre ejercicios:", "15 Flexiones + 20 Sentadillas", "15 Superman + 30s Escaladores", "Descanso 60s entre rondas"] },
+  { d: 21, f: "Sem 3 · Core Avanzado",      e: ["4x15 V-ups o crunch completo", "4x30s Hollow hold", "4x24 Bicicleta abdominal", "3x50s Plancha"] },
+  { d: 22, f: "Sem 3 · Descanso Activo",    e: ["Caminata 30 min", "Movilidad articular de tobillos y rodillas"] },
+
+  { d: 23, f: "Sem 4 · Empuje Reto",        e: ["5x15 Flexiones", "4x14 Flexiones inclinadas/declinadas", "4x18 Fondos", "4x50s Plancha"] },
+  { d: 24, f: "Sem 4 · Pierna Potencia",    e: ["4x12 Sentadilla con salto", "4x14 Búlgaras por pierna", "4x20 Puente glúteo a 1 pierna", "3x50s Pared"] },
+  { d: 25, f: "Sem 4 · Navidad Express",    e: ["3 rondas rápidas (10 min total):", "15 Sentadillas + 12 Flexiones", "20 Jumping jacks + 40s Plancha"] },
+  { d: 26, f: "Sem 4 · HIIT Metabólico",    e: ["5 rondas: 40s trabajo / 20s descanso", "Burpees", "Skaters laterales", "Rodillas arriba", "Escaladores"] },
+  { d: 27, f: "Sem 4 · Movilidad",          e: ["15 min estiramiento profundo", "Enfoque en cadera, isquiotibiales y espalda"] },
+  { d: 28, f: "Sem 4 · Full Body Pro",      e: ["5x16 Flexiones", "5x20 Sentadillas", "4x16 Zancadas con salto", "4x60s Plancha"] },
+  { d: 29, f: "Sem 4 · Core de Hierro",     e: ["4x20 Elevación de piernas", "4x30 Giros rusos", "4x45s Plancha lateral (c/lado)", "4x30s Hollow hold"] },
+  { d: 30, f: "Sem 4 · Descarga Pre-Final", e: ["2x12 Flexiones suaves", "2x15 Sentadillas controladas", "15 min movilidad para llegar fresco al 31"] },
+  { d: 31, f: "DÍA FINAL · Reto Fin de Año",e: ["Completa en el menor tiempo posible:", "50 Sentadillas + 40 Flexiones", "50 Escaladores + 30 Zancadas", "2 min acumulados de Plancha"] }
+];
+
+const KEY = "reto_dic_2026_done";
+const loadDone = () => { try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch { return []; } };
+const saveDone = (a) => { try { localStorage.setItem(KEY, JSON.stringify(a)); } catch {} };
+
+const now = new Date();
+const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+let done = loadDone();
+let currentDay = null;
+
+function render() {
+  const grid = document.getElementById("grid");
+  grid.innerHTML = "";
+  let unlockedCount = 0;
+
+  PLAN.forEach((item, idx) => {
+    const itemDate = new Date(2026, 11, item.d); // 11 = Diciembre
+    const isUnlocked = today >= itemDate;
+    const isToday = today.getTime() === itemDate.getTime();
+    const isDone = done.includes(item.d);
+    if (isUnlocked) unlockedCount++;
+
+    const el = document.createElement("div");
+    el.className = "day" + (!isUnlocked ? " locked" : "") + (isToday ? " today" : "") + (isDone ? " done" : "");
+    el.innerHTML = `<div class="num">${isUnlocked ? item.d : "🔒"}</div>
+                    <div class="sub">${isDone ? "Listo" : isToday ? "Hoy" : "Dic " + item.d}</div>`;
+    el.onclick = () => isUnlocked ? openModal(item, idx + 1) : alert(`Se desbloquea el ${item.d} de diciembre.`);
+    grid.appendChild(el);
+  });
+
+  document.getElementById("stats").textContent = `${done.length}/30 hechos · ${unlockedCount} abiertos`;
+}
+
+function openModal(item, n) {
+  currentDay = item.d;
+  document.getElementById("mTitle").textContent = `Día ${n} — ${item.d} de Diciembre`;
+  document.getElementById("mFocus").textContent = item.f;
+  document.getElementById("mList").innerHTML = item.e.map(x => `<li>• ${x}</li>`).join("");
+  const isDone = done.includes(item.d);
+  document.getElementById("mToggle").textContent = isDone ? "Desmarcar" : "Marcar completado";
+  document.getElementById("modal").classList.add("open");
+}
+
+document.getElementById("mToggle").onclick = () => {
+  done = done.includes(currentDay) ? done.filter(d => d !== currentDay) : [...done, currentDay];
+  saveDone(done);
+  document.getElementById("modal").classList.remove("open");
+  render();
+};
+document.getElementById("mClose").onclick = () => document.getElementById("modal").classList.remove("open");
+render();
+</script>
+</body>
+</html>
