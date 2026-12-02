@@ -112,10 +112,12 @@ let done = loadDone();
 let currentDay = null;
 let syncState = "";
 
+let isSaving = false;
+
 async function syncFromSheet() {
-  if (!API_URL.startsWith("https://")) return;
+  if (!API_URL.startsWith("https://") || isSaving) return;
   try {
-    const res = await fetch(API_URL, { cache: "no-store" });
+    const res = await fetch(`${API_URL}?t=${Date.now()}`, { cache: "no-store" });
     const data = await res.json();
     if (Array.isArray(data.done)) {
       done = data.done;
@@ -132,19 +134,24 @@ async function syncFromSheet() {
 async function saveToSheet(arr) {
   saveLocal(arr);
   if (!API_URL.startsWith("https://")) return;
+  isSaving = true;
   syncState = " · guardando...";
   render();
   try {
-    await fetch(API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ done: arr })
-    });
+    const url = `${API_URL}?save=${encodeURIComponent(JSON.stringify(arr))}&t=${Date.now()}`;
+    const res = await fetch(url, { cache: "no-store" });
+    const data = await res.json();
+    if (Array.isArray(data.done)) {
+      done = data.done;
+      saveLocal(done);
+    }
     syncState = " · ☁️";
   } catch {
     syncState = " · error";
+  } finally {
+    isSaving = false;
+    render();
   }
-  render();
 }
 
 function render() {
